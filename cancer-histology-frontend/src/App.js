@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Container,
   CssBaseline,
@@ -21,10 +21,11 @@ import {
   CloudUpload,
   AutoAwesome,
   CheckCircle,
-  Error,
+  Error as ErrorIcon,
   Assessment
 } from '@mui/icons-material';
 
+import Monitoring from './components/Monitoring';
 import Header from './components/Header';
 import ImageSelector from './components/ImageSelector';
 
@@ -138,7 +139,14 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  const requestId = useRef(0);
+  const controller = useRef(null);
+  useEffect(() => () => controller.current?.abort(), []);
   const handleImageSelect = async (image) => {
+    const id = ++requestId.current;
+    controller.current?.abort();
+    controller.current = new AbortController();
+    setLoading(false);
     setSelectedImage(image);
     setPrediction(null);
     setError(null);
@@ -160,12 +168,14 @@ function App() {
       const res = await fetch(`${API_URL}/api/predict`, {
         method: 'POST',
         body: formData,
+        signal: controller.current.signal,
       });
 
       if (!res.ok) throw new Error(`Server error: ${res.status}`);
 
       const data = await res.json();
 
+      if (id !== requestId.current) return;
       if (data.error) {
         setError(data.error);
       } else {
@@ -176,14 +186,18 @@ function App() {
         setPrediction({
           predictedLabel: data.predictedLabel,
           confidence: data.confidence,
+          malignantProbability: data.malignantProbability,
+          decisionThreshold: data.decisionThreshold,
+          input_flagged_as_outlier: data.input_flagged_as_outlier,
           actualLabel: data.actualLabel,
           isCorrect,
         });
       }
     } catch (err) {
+      if (id !== requestId.current || err.name === "AbortError") return;
       setError(`Prediction failed: ${err.message}. Make sure the backend is running.`);
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   };
 
@@ -195,20 +209,17 @@ function App() {
     },
     {
       icon: <Speed sx={{ fontSize: 32, color: '#0D47A1' }} />,
-      title: '0.94 Malignant Recall',
-      description: 'Catches 94% of malignant cases to minimize missed diagnoses'
+      title: 'Explicit Decision Threshold',
+      description: 'Saved F1-optimized threshold, applied consistently'
     },
     {
       icon: <Psychology sx={{ fontSize: 32, color: '#0D47A1' }} />,
-      title: '0.91 F1 Score',
-      description: 'Strong balance of precision and recall on malignant detection'
+      title: 'Observable Inference',
+      description: 'Latency, class counts and statistical input warnings'
     }
   ];
 
-  const getConfidenceDisplay = (confidence, predictedLabel) => {
-    const displayConfidence = predictedLabel === 'malignant' ? confidence : 1 - confidence;
-    return (displayConfidence * 100).toFixed(1);
-  };
+  const getConfidenceDisplay = (confidence) => (confidence * 100).toFixed(1);
 
   return (
     <ThemeProvider theme={theme}>
@@ -223,7 +234,7 @@ function App() {
         }
       }} />
       <div className="App">
-        <Header />
+        <Header /><Box sx={{ p: 2, backgroundColor: "#fff3cd", textAlign: "center" }} role="note">Research only. Not clinically validated. Do not use for diagnosis or upload patient data.</Box>
 
         <motion.div
           initial={{ opacity: 0 }}
@@ -267,7 +278,7 @@ function App() {
                     <Box sx={{ display: 'flex', alignItems: 'center', mb: 3, justifyContent: isMobile ? 'center' : 'flex-start' }}>
                       <Science sx={{ fontSize: 40, color: '#0D47A1', mr: 2 }} />
                       <Typography variant="h5" sx={{ fontWeight: 600, color: '#0D47A1' }}>
-                        AI Cancer Detection
+                        Histology Classification
                       </Typography>
                     </Box>
                   </motion.div>
@@ -287,7 +298,7 @@ function App() {
                         color: '#212121',
                       }}
                     >
-                      Detect Cancer with
+                      Explore Histology with
                       <Box component="span" sx={{
                         background: 'linear-gradient(45deg, #0D47A1, #1976D2)',
                         backgroundClip: 'text',
@@ -295,7 +306,7 @@ function App() {
                         WebkitTextFillColor: 'transparent',
                         display: 'block'
                       }}>
-                        AI Precision
+                        Computer Vision
                       </Box>
                     </Typography>
                   </motion.div>
@@ -476,7 +487,7 @@ function App() {
                             border: '1px solid rgba(244, 67, 54, 0.3)'
                           }}>
                             <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                              <Error sx={{ color: '#F44336', mr: 1 }} />
+                              <ErrorIcon sx={{ color: '#F44336', mr: 1 }} />
                               <Typography variant="body2" sx={{ color: '#C62828', fontWeight: 600 }}>
                                 {error}
                               </Typography>
@@ -490,6 +501,8 @@ function App() {
                             animate={{ opacity: 1, scale: 1 }}
                             transition={{ duration: 0.6 }}
                           >
+                            {prediction.input_flagged_as_outlier && <Box role="alert" sx={{ p: 2, mb: 2, backgroundColor: '#fff3cd' }}>Statistical input outlier: image intensity differs from the stored reference. This warning cannot determine whether an image is valid histology.</Box>}
+                            <Typography variant="body2">Malignant probability: {(prediction.malignantProbability * 100).toFixed(1)}%. Decision threshold: {prediction.decisionThreshold?.toFixed(2)}. Scores are uncalibrated model outputs.</Typography>
                             <Box sx={{ mb: 3 }}>
                               <Typography variant="h6" sx={{ mb: 2, fontWeight: 600, color: '#212121' }}>
                                 Predicted Classification:
@@ -510,7 +523,7 @@ function App() {
 
                             <Box sx={{ mb: 3 }}>
                               <Typography variant="body1" sx={{ mb: 1, fontWeight: 500, color: '#212121' }}>
-                                Confidence: {getConfidenceDisplay(prediction.confidence, prediction.predictedLabel)}%
+                                Predicted-class score: {getConfidenceDisplay(prediction.confidence, prediction.predictedLabel)}%
                               </Typography>
                               <LinearProgress
                                 variant="determinate"
@@ -554,7 +567,7 @@ function App() {
                                   {prediction.isCorrect ? (
                                     <CheckCircle sx={{ color: '#4CAF50', mr: 1 }} />
                                   ) : (
-                                    <Error sx={{ color: '#F44336', mr: 1 }} />
+                                    <ErrorIcon sx={{ color: '#F44336', mr: 1 }} />
                                   )}
                                   <Typography variant="body2" sx={{
                                     color: prediction.isCorrect ? '#2E7D32' : '#C62828',
@@ -587,11 +600,11 @@ function App() {
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', mb: 4 }}>
                 <Assessment sx={{ fontSize: 36, color: '#0D47A1', mr: 2 }} />
                 <Typography variant="h2" sx={{ fontWeight: 700, color: '#212121', fontSize: { xs: '1.8rem', md: '2.5rem' } }}>
-                  Model Performance
+                  Historical Training Artifacts
                 </Typography>
               </Box>
               <Typography variant="body1" sx={{ textAlign: 'center', color: '#666666', mb: 5, maxWidth: 600, mx: 'auto' }}>
-                Training metrics and prediction probability distribution from the MobileNetV2 model trained on the BreaKHis dataset.
+                Historical image-level validation; patients may overlap across splits. Threshold selection used validation data. These plots do not establish clinical performance.
               </Typography>
               <Box sx={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: 4 }}>
                 <Card sx={{
@@ -639,6 +652,7 @@ function App() {
           </Box>
         </motion.div>
 
+        <Monitoring apiUrl={API_URL} refreshKey={prediction} />
         <motion.footer
           initial={{ opacity: 0 }}
           whileInView={{ opacity: 1 }}

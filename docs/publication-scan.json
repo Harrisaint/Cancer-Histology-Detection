@@ -1,0 +1,32 @@
+{
+  "files_scanned": 116,
+  "credential_findings": [],
+  "personal_info_candidates": [
+    {
+      "path": "cancer-histology-frontend/package-lock.json",
+      "line": 9669,
+      "kind": "email"
+    },
+    {
+      "path": "scripts/scan-publication.py",
+      "line": 13,
+      "kind": "absolute_user_path"
+    }
+  ],
+  "sample_image_metadata": {
+    "images_inspected": 50,
+    "images_with_exif": 0,
+    "metadata_keys": [
+      "aspect",
+      "chromaticity",
+      "date:create",
+      "date:modify",
+      "gamma",
+      "jpeg:colorspace",
+      "jpeg:sampling-factor",
+      "srgb"
+    ]
+  },
+  "screenshot_metadata": [],
+  "scope": "Current tracked and proposed text files, plus image metadata. Binary model weights and original Git history are not a comprehensive secret-scan target. Source specimen identifiers intentionally remain in inherited sample filenames and the public index."
+}

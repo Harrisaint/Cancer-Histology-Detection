@@ -21,7 +21,7 @@ export default function About() {
             <b>Cancer Histology Detection</b> is a playful, modern demo app for classifying breast cancer histology images as benign or malignant using AI. It features a vibrant, energetic UI with a bold orange accent, and supports both light and dark modes for a fun, accessible experience.
           </Typography>
           <Typography variant="body1" sx={{ color: '#333', fontSize: '1.1rem', mb: 2 }}>
-            This project is for demonstration and educational purposes only. The predictions are simulated. In real-world medical settings, always consult a qualified healthcare professional.
+            This project is for demonstration and educational purposes only. Predictions use the saved research model and are not clinically validated. In real-world medical settings, always consult a qualified healthcare professional.
           </Typography>
           <Typography variant="body2" sx={{ color: '#FF6B00', fontWeight: 600 }}>
             Made with ❤️ and React + Material UI

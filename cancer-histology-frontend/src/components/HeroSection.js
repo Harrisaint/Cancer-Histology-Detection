@@ -27,7 +27,7 @@ export default function HeroSection() {
     {
       icon: <Science sx={{ fontSize: 40, color: '#FF6B00' }} />,
       title: 'AI-Powered Analysis',
-      description: 'Advanced machine learning algorithms for accurate diagnosis'
+      description: 'Saved computer vision model for research demonstrations'
     },
     {
       icon: <Speed sx={{ fontSize: 40, color: '#FF6B00' }} />,

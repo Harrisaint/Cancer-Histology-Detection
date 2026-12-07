@@ -9,12 +9,13 @@ env/
 
 # Ignore model logs and checkpoints
 *.h5
-#*.keras
+*.keras
 *.ckpt
 *.log
 
 # Runtime monitoring database (created at startup, ephemeral on Render)
-monitoring.db
+monitoring*.db
+monitoring*.db-*
 
 # Ignore system & editor files
 .DS_Store
@@ -31,7 +32,15 @@ monitoring.db
 
 # Node.js
 node_modules/
-package-lock.json
+
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+# Local build and validation artifacts
+cancer-histology-frontend/build/
+.pytest_cache/
+
+.npm-cache/
+
+# Source publication excludes locally generated screenshot artifacts.
+docs/screenshots/*.png

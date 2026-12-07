@@ -1,8 +1,7 @@
-fastapi
-uvicorn
-pillow
-numpy
+fastapi==0.165.2
+uvicorn==0.55.0
+pillow==13.0.0
+numpy==2.5.5
 tensorflow==2.21.0
-python-multipart
-scikit-learn
-matplotlib
+keras==3.16.0
+python-multipart==0.0.34

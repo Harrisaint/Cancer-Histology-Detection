@@ -14,6 +14,9 @@ import { useRef, useState, useEffect } from 'react';
 
 export default function ImageSelector({ selectedImage, onImageSelect }) {
   const fileInput = useRef();
+  const preview = useRef(null);
+  const [uploadError, setUploadError] = useState(null);
+  useEffect(() => () => { if (preview.current) URL.revokeObjectURL(preview.current); }, []);
   const [uploadedImage, setUploadedImage] = useState(null);
   const [holdoutImages, setHoldoutImages] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -40,7 +43,15 @@ export default function ImageSelector({ selectedImage, onImageSelect }) {
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     if (file) {
+      setUploadError(null);
+      if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 8 * 1024 * 1024) {
+        setUploadError('Choose a PNG or JPEG image up to 8 MiB.');
+        e.target.value = '';
+        return;
+      }
+      if (preview.current) URL.revokeObjectURL(preview.current);
       const previewUrl = URL.createObjectURL(file);
+      preview.current = previewUrl;
       const uploaded = {
         filename: file.name,
         actualLabel: 'uploaded',
@@ -143,20 +154,21 @@ export default function ImageSelector({ selectedImage, onImageSelect }) {
         Upload Image
         <input
           type="file"
-          accept="image/*"
+          accept="image/png,image/jpeg"
           hidden
           ref={fileInput}
           onChange={handleFileChange}
         />
       </Button>
 
+          {uploadError && <Typography role="alert" color="error">{uploadError}</Typography>}
           {uploadedImage && (
-            <Box sx={{ mt: 2, display: 'flex', alignItems: 'center', gap: 2 }}>
+            <Box sx={{ mt: 2, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
               <Chip
                 icon={<UploadFile />}
                 label={uploadedImage.filename}
                 color="secondary"
-                sx={{ fontWeight: 600 }}
+                sx={{ fontWeight: 600, maxWidth: '100%' }}
               />
               <Typography variant="body2" color="text.secondary">
                 (Uploaded image selected)

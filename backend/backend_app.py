@@ -1,14 +1,14 @@
-from fastapi import FastAPI, File, UploadFile, Form
+from fastapi import FastAPI, File, UploadFile, Form, HTTPException
+from fastapi.responses import JSONResponse
+from inference import load_threshold, sample_path, decode_image, prepare_image, classify, MAX_BYTES
+import logging
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 import os
-from PIL import Image
 import numpy as np
 import tensorflow as tf
 from tensorflow.keras.losses import Loss
 from tensorflow.keras.saving import register_keras_serializable
-from tensorflow.keras.applications.mobilenet_v2 import preprocess_input
-import io
 import sqlite3
 import time
 from datetime import datetime, timezone
@@ -55,21 +55,29 @@ def _make_patched_init(orig_init):
             kwargs.pop(k, None)
         orig_init(self, *args, **kwargs)
     return _patched
+_original_inits = {}
 for _cls in [tf.keras.layers.Dense, tf.keras.layers.Conv2D,
              tf.keras.layers.DepthwiseConv2D, tf.keras.layers.BatchNormalization]:
+    _original_inits[_cls] = _cls.__init__
     _cls.__init__ = _make_patched_init(_cls.__init__)
 
 model_path = os.path.join(backend_dir, "breakhis_mobilenet_improved_model.keras")
+threshold = None
 try:
+    threshold = load_threshold()
     model = tf.keras.models.load_model(
         model_path,
         custom_objects={"FocalLoss": FocalLoss},
         compile=False
     )
-    print(f"Model loaded from {model_path}")
+    classify(model.predict(np.zeros((1, 224, 224, 3), dtype=np.float32), verbose=0)[0][0], threshold)
+    print("Model loaded and warm-up inference passed")
 except Exception as e:
     print(f"Failed to load model: {e}")
     model = None
+finally:
+    for _cls, _original_init in _original_inits.items():
+        _cls.__init__ = _original_init
 
 class_names = ["benign", "malignant"]
 holdout_dir = os.path.join(project_root, "holdout_test_set")
@@ -80,7 +88,7 @@ START_TIME = time.time()
 
 # SQLite is used because there is no existing database and it needs zero
 # setup (single file, ships with Python). The file lives next to this script.
-DB_PATH = os.path.join(backend_dir, "monitoring.db")
+DB_PATH = os.environ.get("MONITORING_DB", os.path.join(backend_dir, "monitoring-v2.db"))
 
 
 def init_db():
@@ -109,12 +117,12 @@ def init_db():
 init_db()
 
 # --- Input-drift reference distribution ---
-# These four numbers describe the TRAINING set's pixel-intensity distribution.
+# Historical reference constants; generation script and membership are not available.
 # For every training image (resized to 224x224, the same size the model sees)
 # we computed the per-image mean and std of raw pixel intensity in [0, 255]
 # averaged over RGB. We then took the mean and std of those per-image values
 # across all 7,859 training images. Generated once by a one-off script over
-# BreaKHis_v1 (the holdout set was already removed, so there is no leakage).
+# BreaKHis_v1 according to the original notes; provenance is unverified.
 TRAIN_MEAN_INTENSITY_MEAN = 185.0371  # average per-image mean intensity
 TRAIN_MEAN_INTENSITY_STD = 15.6567    # spread of per-image mean intensity
 TRAIN_STD_INTENSITY_MEAN = 35.2255    # average per-image std intensity
@@ -172,20 +180,20 @@ app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:3000,https://cancer-histology-detection.vercel.app").split(","),
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
 
 @app.get("/api/images")
 def list_images():
     result = []
-    for cat in os.listdir(holdout_dir):
+    for cat in class_names:
         cat_path = os.path.join(holdout_dir, cat)
         if os.path.isdir(cat_path):
             for file in os.listdir(cat_path):
-                if file.lower().endswith((".png", ".jpg", ".jpeg")):
+                if file.lower().endswith((".png", ".jpg", ".jpeg")) and not os.path.islink(os.path.join(cat_path, file)):
                     result.append({
                         "filename": file,
                         "category": cat
@@ -193,72 +201,59 @@ def list_images():
     return result
 
 @app.post("/api/predict")
-async def predict(
-    image: UploadFile = File(None),
-    filename: str = Form(None),
-    category: str = Form(None)
-):
-    if model is None:
-        return {"error": "Model not loaded."}
-
+def predict(image: UploadFile = File(None), filename: str = Form(None), category: str = Form(None)):
+    if model is None or threshold is None:
+        raise HTTPException(503, "Model is not ready")
     try:
-        if image and image.filename:
-            contents = await image.read()
-            pil_image = Image.open(io.BytesIO(contents)).convert("RGB")
+        if image is not None and (filename is not None or category is not None):
+            raise ValueError("Choose either an upload or a sample")
+        if image is not None:
+            if image.content_type not in ("image/png", "image/jpeg"):
+                raise HTTPException(415, "Only PNG and JPEG uploads are supported")
+            contents = image.file.read(MAX_BYTES + 1)
             actual_label = "uploaded"
         elif filename and category:
-            image_path = os.path.join(holdout_dir, category, filename)
-            pil_image = Image.open(image_path).convert("RGB")
-            actual_label = category.lower()
+            path = sample_path(holdout_dir, category, filename)
+            with path.open("rb") as source:
+                contents = source.read(MAX_BYTES + 1)
+            actual_label = category
         else:
-            return {"error": "No image provided."}
-
-        # Original dimensions logged for reference; stats below are computed on
-        # the 224x224 image because that is what the model and the training
-        # drift distribution are based on.
-        orig_width, orig_height = pil_image.size
-
-        pil_image = pil_image.resize((224, 224))
-        image_array = np.array(pil_image, dtype=np.float32)
-        mean_intensity, std_intensity = compute_image_stats(image_array)
-        flagged = is_outlier(mean_intensity, std_intensity)
-
-        model_input = preprocess_input(np.expand_dims(image_array, axis=0))
-
-        inference_start = time.time()
-        prediction = model.predict(model_input)
-        inference_ms = (time.time() - inference_start) * 1000.0
-
-        confidence_score = float(prediction[0][0])
-        predicted_class = int(round(confidence_score))
-        predicted_label = class_names[predicted_class]
-
-        # Log this request for monitoring. Done after inference and before the
-        # response is built; it does not change what the frontend receives
-        # except for the added advisory outlier flag.
-        log_prediction(
-            predicted_label, confidence_score, orig_width, orig_height,
-            mean_intensity, std_intensity, flagged, inference_ms,
-        )
-
-        return {
-            "predictedLabel": predicted_label,
-            "confidence": confidence_score,
-            "actualLabel": actual_label,
-            "input_flagged_as_outlier": flagged
-        }
-
-    except Exception as e:
-        return {"error": f"Failed to process image: {str(e)}"}
+            raise ValueError("Provide an image or a sample selection")
+        if len(contents) > MAX_BYTES:
+            raise HTTPException(413, "Image exceeds 8 MiB")
+        pil_image = decode_image(contents)
+        width, height = pil_image.size
+        raw, model_input = prepare_image(pil_image)
+        mean, std = compute_image_stats(raw)
+        flagged = is_outlier(mean, std)
+        start = time.perf_counter()
+        try:
+            output = model.predict(model_input, verbose=0)
+            result = classify(output[0][0], threshold)
+        except Exception:
+            logging.exception("Model inference failed")
+            raise HTTPException(500, "Prediction failed")
+        inference_ms = (time.perf_counter() - start) * 1000
+        log_prediction(result["predictedLabel"], result["confidence"], width, height,
+                       mean, std, flagged, inference_ms)
+        return {**result, "actualLabel": actual_label,
+                "input_flagged_as_outlier": flagged}
+    except HTTPException:
+        raise
+    except ValueError:
+        raise HTTPException(400, "Invalid image or sample selection")
+    except Exception:
+        logging.exception("Prediction failed")
+        raise HTTPException(500, "Prediction failed")
 
 @app.get("/api/plots/{plot_name}")
 def get_plot(plot_name: str):
     allowed = {"training_history.png", "probability_distribution.png"}
     if plot_name not in allowed:
-        return {"error": "Plot not found."}
+        raise HTTPException(404, "Plot not found")
     plot_path = os.path.join(backend_dir, plot_name)
     if not os.path.exists(plot_path):
-        return {"error": f"{plot_name} not found on disk."}
+        raise HTTPException(404, "Plot not found")
     return FileResponse(plot_path, media_type="image/png")
 
 
@@ -269,12 +264,13 @@ def health():
     conn = sqlite3.connect(DB_PATH)
     total_requests = conn.execute("SELECT COUNT(*) FROM predictions").fetchone()[0]
     conn.close()
-    return {
-        "status": "ok",
+    return JSONResponse(status_code=200 if model is not None and threshold is not None else 503, content={
+        "status": "ready" if model is not None and threshold is not None else "unavailable",
+        "decision_threshold": threshold,
         "model_loaded": model is not None,
         "uptime_seconds": round(time.time() - START_TIME, 1),
         "total_requests": total_requests,
-    }
+    })
 
 
 @app.get("/stats")

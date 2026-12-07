@@ -1,0 +1,70 @@
+{
+  "capturedAt": "2026-12-07T13:06:54.577Z",
+  "checks": [
+    "Real sample selection, correct prediction and disclosed false-positive example",
+    "Real upload, outlier warning and live SQLite monitoring rendered",
+    "390px mobile viewport has no horizontal overflow"
+  ],
+  "pageErrors": [],
+  "sample": {
+    "predictedLabel": "malignant",
+    "malignantProbability": 0.6029807925224304,
+    "confidence": 0.6029807925224304,
+    "decisionThreshold": 0.5500000000000002,
+    "actualLabel": "benign",
+    "input_flagged_as_outlier": false
+  },
+  "falsePositive": {
+    "predictedLabel": "malignant",
+    "malignantProbability": 0.6029807925224304,
+    "confidence": 0.6029807925224304,
+    "decisionThreshold": 0.5500000000000002,
+    "actualLabel": "benign",
+    "input_flagged_as_outlier": false
+  },
+  "correctExampleAttempts": [
+    {
+      "index": 1,
+      "predictedLabel": "benign",
+      "malignantProbability": 0.5175201892852783,
+      "confidence": 0.4824798107147217,
+      "decisionThreshold": 0.5500000000000002,
+      "actualLabel": "benign",
+      "input_flagged_as_outlier": false
+    }
+  ],
+  "correctExample": {
+    "predictedLabel": "benign",
+    "malignantProbability": 0.5175201892852783,
+    "confidence": 0.4824798107147217,
+    "decisionThreshold": 0.5500000000000002,
+    "actualLabel": "benign",
+    "input_flagged_as_outlier": false
+  },
+  "screenshotPrivacy": "Source specimen filename hidden in browser before capture; no prediction values changed",
+  "outlier": {
+    "predictedLabel": "malignant",
+    "malignantProbability": 0.7543498277664185,
+    "confidence": 0.7543498277664185,
+    "decisionThreshold": 0.5500000000000002,
+    "actualLabel": "uploaded",
+    "input_flagged_as_outlier": true
+  },
+  "health": {
+    "status": "ready",
+    "decision_threshold": 0.5500000000000002,
+    "model_loaded": true,
+    "uptime_seconds": 173.7,
+    "total_requests": 12
+  },
+  "stats": {
+    "total_requests": 12,
+    "predicted_class_distribution": {
+      "benign": 2,
+      "malignant": 10
+    },
+    "average_confidence": 0.646,
+    "average_inference_ms": 106.26,
+    "outliers_flagged": 5
+  }
+}
