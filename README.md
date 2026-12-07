@@ -6,7 +6,9 @@ A computer vision application that classifies breast histopathology images as be
 
 **Research and education only. Not clinically validated. Do not use for diagnosis or upload patient data.**
 
-The [existing live demo](https://cancer-histology-detection.vercel.app/) runs an older revision. This public source branch contains locally verified improvements that have not yet been deployed there.
+The current implementation has been verified locally. An updated hosted demonstration is pending deployment verification.
+
+The older hosted application does not include the verified improvements in this public source branch.
 
 ## Engineering highlights
 
