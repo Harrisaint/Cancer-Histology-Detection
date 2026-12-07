@@ -1,16 +1,22 @@
 # Cancer Histology Detection
 
-A computer vision engineering portfolio project: a saved MobileNetV2 classifier served through FastAPI, with a React interface, bounded image decoding, explicit decision semantics, regression tests, and SQLite inference telemetry.
+## Project overview
+
+A computer vision application that classifies breast histopathology images as benign or malignant using a saved MobileNetV2 model. FastAPI validates and preprocesses uploaded or sample images; a React interface displays predictions, model scores, statistical input warnings, and inference monitoring.
 
 **Research and education only. Not clinically validated. Do not use for diagnosis or upload patient data.**
 
-The existing deployment is https://cancer-histology-detection.vercel.app/. These development changes have **not** been published there. This source-publication branch, `publication/portfolio-source`, starts from the original GitHub history and preserves all 33 upstream commits. The fully verified local development branch remains `development/portfolio-readiness`. The improved archive and a separate backup remain untouched. See [repository integration](docs/INTEGRATION.md).
+The [existing live demo](https://cancer-histology-detection.vercel.app/) runs an older revision. This public source branch contains locally verified improvements that have not yet been deployed there.
 
-## Engineering focus
+## Engineering highlights
 
-For computer vision and ML engineering interviews, the strongest walkthrough is the inference contract: converting an image into a reproducible tensor, distinguishing a model score from a thresholded decision, rejecting unsafe inputs, and exposing operational behavior. These skills transfer to perception systems, ML engineering, and applied research; this project does not demonstrate robotics integration, real-time hardware operation, or clinical deployment.
+- **Consistent inference pipeline:** shared image preprocessing across API and local inference, with explicit decision thresholds and prediction score semantics.
+- **Robust input handling:** image format, size, and dimension validation, secure sample resolution, and sanitized errors.
+- **Inference monitoring:** SQLite-backed telemetry tracking prediction distributions, inference latency, and statistical input outliers.
+- **Automated verification:** 12 backend and 3 frontend tests covering inference, validation, and error handling.
+- **Reproducibility:** pinned dependencies and verified backend execution on Windows and Linux.
 
-## Implemented architecture
+## System architecture
 
 ```mermaid
 flowchart LR
@@ -27,73 +33,96 @@ flowchart LR
     H --> U
 ```
 
-- `backend/backend_app.py`: API, model loading and warm-up, CORS, telemetry.
-- `backend/inference.py`: threshold parsing, safe sample resolution, decoding, preprocessing and decision semantics shared with the optional Streamlit viewer (`backend/app.py`).
-- `backend/train.py`: historical two-stage MobileNetV2 training and validation threshold search. Training is not run by the API.
-- `cancer-histology-frontend/src/App.js`: actual API predictions, request cancellation and generation checks, advisory input warnings, historical plots.
-- `holdout_test_set/`: 50 demonstration samples. The frontend index references existing external image previews; inference opens local sample bytes, not remote URLs.
+- `backend/backend_app.py` serves inference, readiness, sample metadata, and monitoring endpoints.
+- `backend/inference.py` defines the decoder, preprocessing, threshold parsing, and score contract shared with the optional Streamlit viewer in `backend/app.py`.
+- `cancer-histology-frontend/src/App.js` calls the API, ignores stale prediction responses, and displays results and monitoring summaries.
+- `backend/train.py` contains the historical training and threshold-search pipeline. It is not run by the API.
 
-## Run locally
+## Technology stack
 
-Backend requirement: Python compatible with `tensorflow==2.21.0`; the existing deployment runtime declares Python 3.12.11. React dependencies declare React 19.1, Material UI 7.2, Framer Motion 12 and react-scripts 5.0.1. Earlier README references to TensorFlow 2.19 and Material UI 5 were inaccurate. The frontend lockfile records resolved packages. Build/test tooling is in devDependencies and must be installed during builds. Direct inference packages are pinned; optional scikit-learn/matplotlib training dependencies are in requirements-training.txt. Local verification uses Python 3.13 on Windows; the inherited runtime.txt declares Python 3.12.11; actual dashboard selection is unverified. Linux/Python 3.12.16 also passed the full backend suite. This is not a deployment-platform compatibility guarantee.
+| Layer | Implementation and verified versions |
+|---|---|
+| Model | MobileNetV2, TensorFlow 2.21.0, Keras 3.16.0 |
+| API and image processing | FastAPI 0.165.2, Uvicorn 0.55.0, Pillow 13.0.0, NumPy 2.5.5 |
+| Frontend | React 19.3.1, Material UI 7.3.11, Framer Motion, react-scripts 5.0.1 |
+| Monitoring | Python SQLite, per-request numerical telemetry |
+| Verification | Python unittest, React Testing Library/Jest, Playwright browser checks |
+
+Direct inference dependencies are pinned in [requirements.txt](backend/requirements.txt); the frontend [lockfile](cancer-histology-frontend/package-lock.json) records resolved versions. Build and test tooling is in `devDependencies`. Optional training packages are separate in [requirements-training.txt](backend/requirements-training.txt). Environment snapshots record the verified [Windows](backend/requirements-verified-windows.txt) and [Linux/Python 3.12](backend/requirements-verified-linux-py312.txt) installations; they are not universal deployment locks.
+
+## Getting started
+
+Use Python 3.12 or 3.13 and Node.js 22. Backend verification covered Windows/Python 3.13.2 and Linux/Python 3.12.16. From the repository root in a POSIX shell (verified on Linux):
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r backend/requirements-dev.txt
+python -m uvicorn backend_app:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+
+On Windows, TensorFlow installation can exceed the Windows path-length limit when the environment is inside a deeply nested checkout. Use a short writable environment path instead, for example:
 
 ```powershell
-# A short environment path avoids Windows TensorFlow header path limits.
-python -m venv C:/tmp/chd-venv-20261207
-C:/tmp/chd-venv-20261207/Scripts/python -m pip install --upgrade pip
-C:/tmp/chd-venv-20261207/Scripts/python -m pip install -r backend/requirements-dev.txt
-C:/tmp/chd-venv-20261207/Scripts/python -m uvicorn backend_app:app --app-dir backend --port 8000
+py -m venv C:\venvs\histology
+C:\venvs\histology\Scripts\python.exe -m pip install --upgrade pip
+C:\venvs\histology\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
+C:\venvs\histology\Scripts\python.exe -m uvicorn backend_app:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
 In another terminal:
 
-```powershell
+```bash
 cd cancer-histology-frontend
 npm ci --include=dev
 npm start
 ```
 
-Set `REACT_APP_API_URL` at frontend build time when the backend is elsewhere. `CORS_ORIGINS` accepts comma-separated origins and defaults to localhost:3000 and the existing Vercel origin. Optional Streamlit requires a separate `pip install streamlit` and `streamlit run backend/app.py`.
+The UI uses `http://localhost:3000` and calls `http://localhost:8000` by default. Set `REACT_APP_API_URL` before building the frontend to use another API origin. `CORS_ORIGINS` is a comma-separated backend setting; its defaults allow localhost:3000 and the existing Vercel origin. These frontend environment values are public and must not contain secrets.
 
-## Inference contract
+The 50 existing demonstration samples are read locally from `holdout_test_set/`; their frontend previews reference external URLs. Optional Streamlit use requires a separate `pip install streamlit`, followed by `streamlit run backend/app.py`.
 
-`POST /api/predict` accepts exactly one of an `image` file or `filename` plus `category` (`benign` or `malignant`). Both sample and upload inputs use the same decoder and preprocessing.
+## Model and inference contract
 
-- Accepts decoded single-frame PNG/JPEG only, 1 byte to 8 MiB, 32–8192 pixels per side, maximum 16 million pixels. MIME allowlisting is supplemented by actual decoding, verification and decompression-bomb checks.
-- Sample paths must resolve within the allowed category, including symlink resolution; absolute paths, separators, alternate data streams and missing files are rejected.
-- EXIF orientation is applied, RGB is enforced, and Pillow bilinear resizing produces a float32 `[1,224,224,3]` tensor scaled to `[-1,1]`, equivalent to MobileNetV2 scaling. Training uses TensorFlow bilinear resizing; the libraries can differ numerically. Historical metrics were not re-evaluated under the corrected inference pipeline.
-- The saved threshold is `0.5500000000000002`. Malignant means `p > threshold`, matching the historical optimization code, including equality behavior.
-- `malignantProbability` is the sigmoid output `p`. `confidence` is the predicted-class score: `p` for malignant and `1-p` for benign. These are **uncalibrated scores**, not probabilities of diagnostic correctness. A benign decision can have a score below 0.5 when `0.5 < p <= threshold`.
+`POST /api/predict` accepts multipart data containing exactly one of:
 
-Illustrative response (not a measured result):
+- `image`: a PNG or JPEG upload.
+- `filename` and `category`: a local sample selection, where category is `benign` or `malignant`.
 
-```json
-{"predictedLabel":"benign","malignantProbability":0.52,"confidence":0.48,"decisionThreshold":0.5500000000000002,"actualLabel":"uploaded","input_flagged_as_outlier":true}
-```
+Both paths use the same decoder and preprocessing. Images must be single-frame PNG/JPEG, between 1 byte and 8 MiB, 32–8192 pixels per side, and at most 16 million pixels. MIME checks are supplemented by decoding, verification, and decompression-bomb checks. Sample paths must resolve inside the selected category; separators, absolute paths, alternate data streams, missing files, and symlink escapes are rejected.
 
-Invalid inputs return 400/413/415; unavailable models return 503; unexpected prediction failures return sanitized 500 responses. `GET /api/images` lists local sample metadata. `GET /api/plots/{plot_name}` permits only the two existing plot names.
+Preprocessing applies EXIF orientation, converts to RGB, resizes to 224×224 with Pillow bilinear interpolation, and scales a float32 `[1,224,224,3]` tensor to `[-1,1]`. Training used TensorFlow bilinear resizing, which can differ numerically; historical metrics have not been recomputed under this inference pipeline.
+
+The saved threshold is `0.5500000000000002` (approximately 0.55). A sigmoid output `p` is classified malignant when `p > threshold`; equality is benign, matching the historical optimization code.
+
+| Response field | Meaning |
+|---|---|
+| `malignantProbability` | Raw malignant-class sigmoid output, `p` |
+| `confidence` | Predicted-class score: `p` for malignant, `1-p` for benign |
+| `decisionThreshold` | Threshold loaded from the saved artifact |
+| `actualLabel` | Sample category, or `uploaded` when no reference label is supplied |
+| `input_flagged_as_outlier` | Advisory intensity-statistics flag |
+
+Scores are **uncalibrated model outputs**, not probabilities of diagnostic correctness. A benign decision can have a score below 0.5 when `0.5 < p <= threshold`.
+
+Input errors return 400/413/415, unavailable models return 503, and unexpected inference errors return sanitized 500 responses. `GET /api/images` lists sample metadata; `GET /api/plots/{plot_name}` serves only the two allowed historical plots.
 
 ## Monitoring and readiness
 
-`GET /health` returns 200 only after model deserialization, threshold validation and startup warm-up inference succeed; otherwise it returns 503. It reports model state, threshold, uptime and logged prediction count. This is a startup readiness check, not continuous model revalidation.
+`GET /health` returns 200 after model deserialization, threshold validation, and startup warm-up succeed; an unavailable model returns 503. It reports model state, threshold, uptime, and logged prediction count. This is startup readiness, not continuous model revalidation.
 
-`GET /stats` reports logged prediction count, predicted-class distribution, mean predicted-class score, mean model inference latency and outlier count. The compact frontend section refreshes at mount and after predictions. Latency excludes upload, decoding and preprocessing; these aggregates do not measure accuracy, calibration or drift over time.
+`GET /stats` returns prediction count, class distribution, mean predicted-class score, mean model inference latency, and outlier count. The frontend refreshes these summaries at startup and after predictions. Latency excludes upload, decoding, and preprocessing. Monitoring does not measure accuracy or patient outcomes.
 
-The outlier heuristic flags per-image mean or standard deviation outside 2.5 standard deviations of stored historical intensity constants. Their generation script and dataset membership are unavailable, so their provenance is unverified. This is an advisory statistical check, not a validated out-of-distribution detector.
+The outlier heuristic flags per-image mean or standard deviation outside 2.5 standard deviations of stored historical intensity constants. Their generation script and dataset membership are unavailable. This is an advisory statistical check with unverified reference provenance, not a validated out-of-distribution detector.
 
-The new default `backend/monitoring-v2.db` avoids mixing corrected score semantics with older `monitoring.db` records. Set `MONITORING_DB` to a dedicated writable path; do not point it at the old database. No uploaded image bytes, filenames, IP addresses or patient identifiers are intentionally persisted in prediction rows. Rows contain UTC time, class, score, dimensions, intensity summaries, outlier flag and latency. Logging failures do not fail predictions, so counts can under-report. SQLite is per deployment filesystem, has no retention job and can reset on ephemeral hosts.
+Telemetry defaults to `backend/monitoring-v2.db`, keeping corrected score semantics separate from legacy `monitoring.db`. Set `MONITORING_DB` to a dedicated writable path. Prediction rows contain UTC time, class, score, dimensions, intensity summaries, flag, and model latency; application logging does not intentionally persist uploaded bytes, filenames, IPs, or patient identifiers. Framework temporary files and hosting logs need separate review. Logging failures can undercount requests. SQLite has no retention job and may reset on ephemeral hosts.
 
-## Evaluation limitations
+## Testing and verification
 
-The original README reported roughly 0.91 malignant F1, 0.94 malignant recall and 0.935 AUC. These are historical claims, not independently reproduced results for this branch. The threshold artifact records F1 `0.9054812257229176`; the original plots remain available as historical artifacts.
+With the backend environment active, run from the repository root:
 
-`image_dataset_from_directory(validation_split=0.2, seed=42)` splits **images**, without grouping patients. Multiple images or magnifications from the same patient may occur across training and validation. The demonstration holdout extraction script also samples images, not patients. Patient independence has not been established. Threshold tuning uses validation data, so that score is not an unbiased final test estimate. Validation is shuffled in the historical code, and some evaluation loops iterate the dataset separately; label/prediction alignment also needs auditing before reusing metrics.
-
-No prospective, external, patient-disjoint or clinical validation is claimed. [Rights review](docs/RIGHTS.md) found conflicting noncommercial/CC BY 4.0 statements at the original provider; image/screenshot redistribution and model artifact clearance remain unresolved. New affected binaries are excluded here; inherited upstream assets are retained without asserting new permission. [Third-party attribution](THIRD_PARTY_NOTICES.md) is prepared without claiming a blanket license. No repository LICENSE file was supplied; the earlier unsupported MIT claim has been removed.
-
-## Tests and presentation
-
-```powershell
+```bash
 python -m unittest discover -s backend/tests -v
 python -m compileall -q backend
 cd cancer-histology-frontend
@@ -101,20 +130,30 @@ npm test -- --watchAll=false --runInBand
 npm run build
 ```
 
-Local verification passed: 12 backend tests with zero skips on Windows and Linux/Python 3.12, 3 frontend tests, a production build, WebSocket compatibility smoke and real browser checks. See [verification record](docs/VERIFICATION.md) and [security and publication review](docs/REVIEW.md). Backend API tests include a real saved-model load/warm-up assertion and skip explicitly when required packages are absent. Frontend tests cover score semantics, outlier/disclaimer display, stale responses and failure handling.
+On Windows, use the short environment's Python executable for the backend commands. Recorded verification passed **12 backend tests with zero skips on Windows and Linux/Python 3.12**, **3 frontend tests**, and the production build. API tests cover saved-model loading, sample/upload parity with direct inference, threshold and score semantics, validation, readiness, sanitized failures, and telemetry. Frontend tests cover displayed scores and warnings, stale responses, and backend errors. Tests explicitly skip API cases when required packages are unavailable; a skipped suite is not a full verification pass.
 
-### Verified demonstration evidence
+[Verification results](docs/VERIFICATION.md) include browser and WebSocket compatibility checks. [Text-only browser evidence](docs/screenshots/browser-verification.json) records real API responses without adding dataset imagery.
 
-New screenshots are withheld from this publication branch while image redistribution rights remain unresolved. There are no new or modified dataset images, model weights or screenshot binaries in its publication commits. The original upstream assets remain unchanged in the preserved public history; this is not a claim that their rights have been resolved.
+The [dependency review](docs/DEPENDENCIES.md) records 55 development-only affected-package entries, zero critical findings, and zero production-only npm findings after targeted fixes. The recorded Python environment audit found no known vulnerabilities. These are point-in-time audit results, not security guarantees. Keep the development server private; build tooling advisories and the retained CRA stack remain follow-up work. [Deployment guidance](docs/DEPLOYMENT.md) covers environment settings, request controls, monitoring storage, staging, and rollback.
 
-[Text-only browser evidence](docs/screenshots/browser-verification.json) records actual API responses from a local production-build browser run. One selected benign example was correctly classified: malignant probability `0.5175201892852783` falls below the saved 0.55 threshold and the benign score is `0.4824798107147217`. The first benign example was a false positive (`0.6029807925224304`, malignant). Both remain disclosed; selecting an illustrative correct example is not a new evaluation or a performance estimate.
+## Evaluation and limitations
 
-The synthetic white input triggered the statistical warning. Its class output has no medical interpretation. Screenshots and their original commits are retained only on the unpublished development branch; deleting them in a later commit on that branch would not exclude them from a push.
+Historical image-level validation reported approximately **0.91 malignant F1**, **0.94 malignant recall**, and **0.935 AUC**. The threshold artifact records F1 `0.9054812257229176`. These results have not been independently reproduced for this branch; the original plots remain historical artifacts.
 
-The optional capture helper generates local PNGs, which are ignored by Git on this branch. The Mermaid architecture diagram above remains directly viewable as source documentation.
+The training code uses an image-level 80/20 split without patient grouping. Images or magnifications from the same patient may occur across training and validation. The demonstration holdout extraction also samples images, so patient independence is not established. The threshold was tuned on validation data; its reported score is not an unbiased final test estimate. Historical evaluation shuffles validation data and uses separate iterations in some loops, so label/prediction alignment needs auditing before reusing the metrics.
 
-See [publication scope and exact commands](docs/SOURCE_PUBLICATION.md). A branch push can trigger hosting; no push or PR is authorized by this document.
+The browser check includes a correctly classified benign example (`p=0.5175201892852783`, benign score `0.4824798107147217`) and a **false positive**: a benign sample predicted malignant at `p=0.6029807925224304`. Selecting a correct demonstration example is not a performance estimate. A synthetic white image also receives a class score and triggers the outlier warning; its class output has no medical interpretation.
 
-## Deferred work
+No prospective, external, patient-disjoint, or clinical validation is claimed. Public traffic additionally needs ingress limits, timeouts, rate/concurrency controls, and hosting-specific privacy review. Endpoint byte limits apply after multipart parsing; CORS is not authentication.
 
-Patient-grouped evaluation, retraining, calibration, model ablations, a supported frontend build tool migration, production traffic controls and durable monitoring require follow-up. The [dependency audit](docs/DEPENDENCIES.md) now reports 55 development-only affected-package entries, no critical findings and zero production-only npm findings after targeted security fixes. Those results are not a guarantee of safety. A frontend lockfile and verified Windows and Linux/Python 3.12 snapshots are included. See the [controlled deployment and rollback procedure](docs/DEPLOYMENT.md) and [final publication review](docs/PUBLICATION_REVIEW.md). Model bytes, threshold artifact and production deployment are preserved. No push, merge or redeploy was performed.
+## Data provenance and attribution
+
+The sample data derives from [BreaKHis at UFPR](https://web.inf.ufpr.br/vri/databases/breast-cancer-histopathological-database-breakhis/), developed with the P&D pathology laboratory in Paraná, Brazil. Cite Spanhol et al., *A Dataset for Breast Cancer Histopathological Image Classification*, IEEE TBME 63(7), 1455–1462 (2016), [DOI: 10.1109/TBME.2015.2496264](https://doi.org/10.1109/TBME.2015.2496264).
+
+The original provider states both noncommercial research terms and a dataset-specific CC BY 4.0 license. Applicability to the inherited samples remains unresolved. Model-artifact authorship, training/pretrained-weight provenance, and redistribution terms require separate confirmation. Existing source specimen-coded filenames are not certified anonymous. No new screenshots, sample images, or model artifacts are added by this source branch.
+
+See [attribution notices](THIRD_PARTY_NOTICES.md) and the [rights review](docs/RIGHTS.md). No blanket code/model license or new redistribution permission is asserted.
+
+## Future work
+
+Priorities are patient-grouped evaluation, auditing historical evaluation alignment, calibration, and reproducible outlier-reference generation. Operational follow-up includes a supported frontend build tool, remaining dependency advisories, traffic controls, and durable monitoring with retention. Further model experiments should use patient-grouped splits and a separate test set.
