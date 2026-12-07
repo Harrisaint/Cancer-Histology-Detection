@@ -1,4 +1,4 @@
-﻿# Cancer Histology Detection
+# Cancer Histology Detection
 
 A computer vision engineering portfolio project: a saved MobileNetV2 classifier served through FastAPI, with a React interface, bounded image decoding, explicit decision semantics, regression tests, and SQLite inference telemetry.
 
@@ -8,7 +8,7 @@ The existing deployment is https://cancer-histology-detection.vercel.app/. These
 
 ## Engineering focus
 
-For computer vision and ML engineering interviews, the strongest walkthrough is the inference contract: converting an image into a reproducible tensor, distinguishing a model score from a thresholded decision, rejecting unsafe inputs, and exposing operational behavior. These are transferable skills for perception systems at Simbe Robotics and research engineering at Draper; this project does not demonstrate robotics integration, real-time hardware operation, or clinical deployment.
+For computer vision and ML engineering interviews, the strongest walkthrough is the inference contract: converting an image into a reproducible tensor, distinguishing a model score from a thresholded decision, rejecting unsafe inputs, and exposing operational behavior. These skills transfer to perception systems, ML engineering, and applied research; this project does not demonstrate robotics integration, real-time hardware operation, or clinical deployment.
 
 ## Implemented architecture
 
@@ -23,7 +23,7 @@ flowchart LR
     D --> R[Label / malignant probability / predicted-class score / outlier flag]
     R --> U
     D --> S[(SQLite aggregate telemetry)]
-    S --> H[/health and /stats]
+    S --> H["/health and /stats"]
     H --> U
 ```
 
